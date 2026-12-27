@@ -1,5 +1,6 @@
 import type { AnyPlayerStore } from '@videojs/core/dom';
 import { registerI18n, resetI18nRegistry } from '@videojs/core/i18n';
+import type { PropertyValues } from '@videojs/element';
 import { ContextProvider } from '@videojs/element/context';
 import type { MediaAudioTrackState } from '@videojs/media';
 import { createStore } from '@videojs/store';
@@ -7,7 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { MediaI18nProviderElement } from '../../../i18n/provider-element';
 import { playerContext } from '../../../player/context';
+import { MenuContentElement } from '../../menu/content';
 import { MenuElement } from '../../menu/element';
+import { MenuItemElement } from '../../menu/item';
 import { MenuItemIndicatorElement } from '../../menu/item-indicator';
 import { MenuRadioGroupElement } from '../../menu/radio-group';
 import { MenuRadioItemElement } from '../../menu/radio-item';
@@ -88,7 +91,20 @@ class TestPlayerProviderElement extends UIElement {
   }
 }
 
+/** Keeps the parent menu available while its audio option is not. */
+class TestOptionsElement extends MenuRadioGroupElement {
+  static override readonly tagName = 'test-options';
+
+  protected override update(changed: PropertyValues): void {
+    super.update(changed);
+    this.publishMenuOptionState(false, false, 'available');
+  }
+}
+
 defineElement(MenuElement.tagName, MenuElement);
+defineElement(MenuContentElement.tagName, MenuContentElement);
+defineElement(MenuItemElement.tagName, MenuItemElement);
+defineElement(TestOptionsElement.tagName, TestOptionsElement);
 defineElement(MenuRadioGroupElement.tagName, MenuRadioGroupElement);
 defineElement(MenuRadioItemElement.tagName, MenuRadioItemElement);
 defineElement(MenuItemIndicatorElement.tagName, MenuItemIndicatorElement);
@@ -216,4 +232,42 @@ describe('AudioTrackRadioGroupElement', () => {
 
     expect(selectAudioTrack).toHaveBeenCalledWith('1');
   });
+
+  it.each(['English', 'Spanish'])(
+    'returns focus to the parent menu when the list drops below two tracks with %s focused',
+    async (label) => {
+      document.body.innerHTML = `
+        <test-audio-track-player>
+          <media-menu open>
+            <media-menu-content>
+              <media-menu-item commandfor="audio">Audio</media-menu-item>
+              <media-menu-item>Speed</media-menu-item>
+              <test-options></test-options>
+              <media-menu-content id="audio">
+                <media-audio-track-radio-group></media-audio-track-radio-group>
+              </media-menu-content>
+            </media-menu-content>
+          </media-menu>
+        </test-audio-track-player>
+      `;
+
+      const provider = document.querySelector<TestPlayerProviderElement>('test-audio-track-player')!;
+      const submenu = document.querySelector<MenuContentElement>('#audio')!;
+      const findItem = (text: string) =>
+        [...document.querySelectorAll<HTMLElement>('media-menu-item, media-menu-radio-item')].find(
+          (item) => item.textContent === text
+        );
+
+      await waitForAssertion(() => expect(submenu.hidden).toBe(true));
+      submenu.openMenu('click');
+      await waitForAssertion(() => expect(document.activeElement).toBe(findItem('English')));
+      findItem(label)!.focus();
+
+      provider.setStore(
+        createAudioTrackStore({ audioTrackList: [{ id: '0', label: 'English', language: 'en', enabled: true }] })
+      );
+
+      await waitForAssertion(() => expect(document.activeElement).toBe(findItem('Speed')));
+    }
+  );
 });

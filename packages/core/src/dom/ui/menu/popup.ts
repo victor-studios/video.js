@@ -18,7 +18,7 @@ import {
 import { MenuContentDataAttrs } from '../../../core/ui/menu/data';
 import { MenuCSSVars } from '../../../core/ui/menu/vars';
 import { observeMenuItems } from './items';
-import type { MenuApi } from './menu';
+import { isFocusLost, isMenuItemHidden, type MenuApi } from './menu';
 
 export interface MenuContentRegistration {
   menu: MenuApi;
@@ -137,15 +137,21 @@ export function createMenuPopup(): MenuPopupApi {
 
       return active instanceof Element && containsComposed(content.element, active);
     };
-    if (!hasFocus()) return;
+    const parentInput = content.parent?.input.current;
+    const isParentOpen = parentInput?.active === true && parentInput.status !== 'ending';
+    // The focused item can be removed in the same change that closes its page.
+    const needsFocus = (): boolean => hasFocus() || (isParentOpen && isFocusLost(content.element.ownerDocument));
+    if (!needsFocus()) return;
 
     // Let the menu decide whether this close reason should restore focus.
     content.menu.restoreFocus();
 
-    const parentInput = content.parent?.input.current;
+    if (isParentOpen && needsFocus()) {
+      const trigger = content.menu.triggerElement;
 
-    if (hasFocus() && parentInput?.active && parentInput.status !== 'ending') {
-      content.menu.triggerElement?.focus();
+      // A page that closes because its option became unavailable also hides its trigger, which then can't take focus.
+      if (trigger && !isMenuItemHidden(trigger)) trigger.focus();
+      else content.parent?.highlightInitialItem({ preventScroll: true });
     }
 
     // Close reasons that do not restore focus still must not leave it in a hidden page.

@@ -65,6 +65,30 @@ export function isMenuNavigationKey(event: UIKeyboardEvent): boolean {
 }
 
 /** @internal */
+export function isMenuItemHidden(item: HTMLElement): boolean {
+  const availability = item.getAttribute('data-availability');
+
+  return Boolean(
+    item.hidden ||
+    item.hasAttribute('data-hidden') ||
+    item.getAttribute('aria-hidden') === 'true' ||
+    availability === 'unavailable' ||
+    availability === 'unsupported'
+  );
+}
+
+/**
+ * Whether no element holds focus, such as after the focused item was removed.
+ *
+ * @internal
+ */
+export function isFocusLost(document: Document): boolean {
+  const active = getDeepActiveElement(document);
+
+  return !(active instanceof Element) || active === document.body;
+}
+
+/** @internal */
 export function getRootPositionOptions(side: MenuState['side'], align: MenuState['align']): PositioningOptions | null {
   if (!side || !align) return null;
 
@@ -144,20 +168,8 @@ export function createMenu(options: MenuOptions): MenuApi {
   let lastCloseReason: MenuOpenChangeReason | null = null;
   let api: MenuApi;
 
-  function isItemHidden(item: HTMLElement): boolean {
-    const availability = item.getAttribute('data-availability');
-
-    return Boolean(
-      item.hidden ||
-      item.hasAttribute('data-hidden') ||
-      item.getAttribute('aria-hidden') === 'true' ||
-      availability === 'unavailable' ||
-      availability === 'unsupported'
-    );
-  }
-
   function getNavigableItems(): HTMLElement[] {
-    return items.filter((item) => !isItemHidden(item));
+    return items.filter((item) => !isMenuItemHidden(item));
   }
 
   function getAdjacentNavigableItem(direction: 1 | -1): HTMLElement | null {
@@ -168,7 +180,7 @@ export function createMenu(options: MenuOptions): MenuApi {
     for (let offset = 1; offset <= items.length; offset++) {
       const index = (currentIndex + direction * offset + items.length) % items.length;
       const candidate = items[index];
-      if (candidate && !isItemHidden(candidate)) return candidate;
+      if (candidate && !isMenuItemHidden(candidate)) return candidate;
     }
 
     return null;
@@ -181,7 +193,7 @@ export function createMenu(options: MenuOptions): MenuApi {
       openRafId = 0;
     }
 
-    if (element && isItemHidden(element)) {
+    if (element && isMenuItemHidden(element)) {
       if (element === highlightedItem) highlight(getAdjacentNavigableItem(1), highlightOptions);
 
       return;
@@ -482,7 +494,12 @@ export function createMenu(options: MenuOptions): MenuApi {
 
       if (index !== -1) items.splice(index, 1);
 
-      if (highlightedItem === element) clearHighlight();
+      if (highlightedItem !== element) return;
+
+      clearHighlight();
+
+      // Removing the focused item leaves focus on the body, where the menu no longer receives keys.
+      if (popover.input.current.active && isFocusLost(element.ownerDocument)) scheduleInitialHighlight();
     };
   }
 

@@ -579,6 +579,52 @@ describe('createMenu', () => {
       expect(element.tabIndex).toBe(-1);
       expect(onHighlightChange).toHaveBeenCalledWith(null);
     });
+
+    it('focuses the checked radio item when the focused item is removed', async () => {
+      const { menu } = createTestMenu();
+      const a = addItem('Alpha');
+      const b = addItem('Beta');
+      const c = addItem('Gamma');
+
+      b.setAttribute('role', 'menuitemradio');
+      b.setAttribute('aria-checked', 'true');
+      menu.registerItem(a);
+      menu.registerItem(b);
+      const cleanup = menu.registerItem(c);
+
+      menu.open();
+      await vi.waitFor(() => expect(document.activeElement).toBe(b));
+      menu.highlight(c);
+      c.remove();
+      cleanup();
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(b));
+      expect(b.getAttribute(MenuItemDataAttrs.highlighted)).toBe('');
+
+      menu.destroy();
+    });
+
+    it('does not move focus when the removed item was only highlighted', async () => {
+      const { menu } = createTestMenu();
+      const a = addItem('Alpha');
+      const b = addItem('Beta');
+      const outside = addItem('Outside');
+
+      menu.registerItem(a);
+      const cleanup = menu.registerItem(b);
+
+      menu.open();
+      await vi.waitFor(() => expect(document.activeElement).toBe(a));
+      menu.highlight(b, { focus: false, pointer: true });
+      outside.focus();
+      b.remove();
+      cleanup();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+
+      expect(document.activeElement).toBe(outside);
+
+      menu.destroy();
+    });
   });
 
   // -------------------------------------------------------------------------

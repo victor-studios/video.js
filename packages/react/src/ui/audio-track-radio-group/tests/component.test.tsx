@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { registerI18n, resetI18nRegistry } from '@videojs/core/i18n';
 import type { MediaAudioTrack } from '@videojs/media';
 import { createRef } from 'react';
@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { AudioTrackRadioGroup } from '..';
 import { I18nProvider } from '../../../i18n';
+import { PlayerContextProvider } from '../../../player/context';
 import { createPlayerWrapper } from '../../../testing/mocks';
 import { Menu } from '../../menu';
+import { PlaybackRateRadioGroup } from '../../playback-rate-radio-group';
 
 afterEach(() => {
   resetI18nRegistry();
@@ -46,6 +48,51 @@ function renderAudioTrackRadioGroup({
   render(locale ? <I18nProvider locale={locale}>{content}</I18nProvider> : content, { wrapper: Wrapper });
 
   return { selectAudioTrack };
+}
+
+function renderAudioSubmenu(audioTrackList: MediaAudioTrack[]) {
+  const createContent = (audioTrackList: MediaAudioTrack[]) => (
+    <PlayerContextProvider
+      value={
+        createPlayerWrapper({
+          audioTrackList,
+          selectAudioTrack: vi.fn(),
+          playbackRates: [1, 2],
+          playbackRate: 1,
+          playbackRateAvailability: 'available',
+          setPlaybackRate: vi.fn(),
+        }).value
+      }
+    >
+      <I18nProvider>
+        <Menu.Root defaultOpen>
+          <Menu.Popup>
+            <Menu.Content>
+              <Menu.Root>
+                <AudioTrackRadioGroup.Root>
+                  <Menu.Trigger>Audio</Menu.Trigger>
+                  <Menu.Content>
+                    <AudioTrackRadioGroup.Options renderItem={(props) => <Menu.RadioItem {...props} />} />
+                  </Menu.Content>
+                </AudioTrackRadioGroup.Root>
+              </Menu.Root>
+              <Menu.Root>
+                <PlaybackRateRadioGroup.Root>
+                  <Menu.Trigger>Speed</Menu.Trigger>
+                  <Menu.Content>
+                    <PlaybackRateRadioGroup.Options renderItem={(props) => <Menu.RadioItem {...props} />} />
+                  </Menu.Content>
+                </PlaybackRateRadioGroup.Root>
+              </Menu.Root>
+            </Menu.Content>
+          </Menu.Popup>
+        </Menu.Root>
+      </I18nProvider>
+    </PlayerContextProvider>
+  );
+  const { rerender } = render(createContent(audioTrackList));
+
+  return { setAudioTrackList: (audioTrackList: MediaAudioTrack[]) => rerender(createContent(audioTrackList)) };
 }
 
 describe('AudioTrackRadioGroup', () => {
@@ -171,4 +218,39 @@ describe('AudioTrackRadioGroup', () => {
 
     expect(group.hasAttribute('aria-label')).toBe(false);
   });
+
+  it('focuses the checked option when the focused track is removed', async () => {
+    const french: MediaAudioTrack = { id: '2', kind: 'alternative', label: 'French', language: 'fr', enabled: false };
+    const { setAudioTrackList } = renderAudioSubmenu([...defaultAudioTrackList, french]);
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Audio' }));
+
+    const english = await screen.findByRole('menuitemradio', { name: 'English' });
+
+    await waitFor(() => expect(document.activeElement).toBe(english));
+    screen.getByRole('menuitemradio', { name: 'French' }).focus();
+
+    setAudioTrackList(defaultAudioTrackList);
+
+    await waitFor(() => expect(document.activeElement).toBe(english));
+    expect(english.getAttribute('data-highlighted')).toBe('');
+  });
+
+  it.each(['English', 'Spanish'])(
+    'returns focus to the parent menu when the list drops below two tracks with %s focused',
+    async (name) => {
+      const { setAudioTrackList } = renderAudioSubmenu(defaultAudioTrackList);
+
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Audio' }));
+
+      const english = await screen.findByRole('menuitemradio', { name: 'English' });
+
+      await waitFor(() => expect(document.activeElement).toBe(english));
+      screen.getByRole('menuitemradio', { name }).focus();
+
+      setAudioTrackList([defaultAudioTrackList[0]!]);
+
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Speed' })));
+    }
+  );
 });

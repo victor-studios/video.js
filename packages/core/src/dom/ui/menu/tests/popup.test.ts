@@ -322,4 +322,86 @@ describe('createMenuPopup', () => {
     parent.menu.destroy();
     child.menu.destroy();
   });
+
+  it('focuses another parent item when the submenu closes and its trigger is hidden', () => {
+    const popupElement = document.createElement('div');
+    const parentContent = document.createElement('div');
+    const parentTrigger = document.createElement('button');
+    const parentItem = document.createElement('button');
+    const childContent = document.createElement('div');
+    const childItem = document.createElement('button');
+    const parent = createTestMenu();
+    const child = createTestMenu();
+    const popup = createMenuPopup();
+
+    parent.menu.registerSubmenu(child.menu);
+    child.menu.setTriggerElement(parentTrigger);
+    parentContent.append(parentTrigger, parentItem);
+    childContent.append(childItem);
+    popupElement.append(parentContent, childContent);
+    document.body.append(popupElement);
+    parent.menu.registerItem(parentTrigger);
+    parent.menu.registerItem(parentItem);
+    child.menu.registerItem(childItem);
+
+    popup.setElement(popupElement);
+    popup.registerContent({ menu: parent.menu, parent: null, element: parentContent });
+    popup.registerContent({ menu: child.menu, parent: parent.menu, element: childContent });
+    parent.menu.open();
+    child.menu.open();
+    popup.sync();
+    childItem.focus();
+
+    parentTrigger.hidden = true;
+    child.menu.close('imperative-action');
+    popup.sync();
+
+    expect(document.activeElement).toBe(parentItem);
+    expect(parent.menu.input.current.active).toBe(true);
+
+    popup.destroy();
+    parent.menu.destroy();
+    child.menu.destroy();
+  });
+
+  it('restores focus when the focused item is removed as the submenu closes', () => {
+    const popupElement = document.createElement('div');
+    const parentContent = document.createElement('div');
+    const parentTrigger = document.createElement('button');
+    const parentItem = document.createElement('button');
+    const childContent = document.createElement('div');
+    const childItem = document.createElement('button');
+    const parent = createTestMenu();
+    const child = createTestMenu();
+    const popup = createMenuPopup();
+
+    parent.menu.registerSubmenu(child.menu);
+    child.menu.setTriggerElement(parentTrigger);
+    parentContent.append(parentTrigger, parentItem);
+    childContent.append(childItem);
+    popupElement.append(parentContent, childContent);
+    document.body.append(popupElement);
+    parent.menu.registerItem(parentTrigger);
+    parent.menu.registerItem(parentItem);
+    child.menu.registerItem(childItem);
+
+    popup.setElement(popupElement);
+    popup.registerContent({ menu: parent.menu, parent: null, element: parentContent });
+    popup.registerContent({ menu: child.menu, parent: parent.menu, element: childContent });
+    parent.menu.open();
+    child.menu.open();
+    popup.sync();
+    childItem.focus();
+
+    childItem.remove();
+    child.menu.close('imperative-action');
+    popup.sync();
+
+    expect(document.activeElement).toBe(parentTrigger);
+    expect(parent.menu.input.current.active).toBe(true);
+
+    popup.destroy();
+    parent.menu.destroy();
+    child.menu.destroy();
+  });
 });
